@@ -18,7 +18,31 @@ Infraestrutura do PRDAL Careers, plataforma que gera currículos otimizados para
 
 ## Ambiente local
 
-`docker-compose.yml` sobe todas as unidades com as dependências locais: PostgreSQL com pgvector, ElasticMQ no lugar do SQS e um S3 local. O serviço `migracao` aplica as migrações da api antes de ela subir, e cada serviço expõe `/health` e `/ready`. `docker-compose.models.yml` adiciona os modelos locais. `test/compose.test.js` valida a composição.
+`docker-compose.yml` sobe todas as unidades com as dependências locais: PostgreSQL com pgvector, RabbitMQ, ElasticMQ no lugar do SQS e um S3 local. O serviço `migracao` aplica as migrações da api antes de ela subir, e cada serviço expõe `/health` e `/ready`. `docker-compose.models.yml` adiciona os modelos locais. `test/compose.test.js` valida a composição.
+
+As imagens são construídas a partir dos repositórios irmãos, clonados lado a lado com este. Cada caminho pode ser trocado por variável: `PRDAL_API_DIR`, `PRDAL_WORKER_DIR`, `PRDAL_AI_SERVICE_DIR`, `PRDAL_DOC_SERVICE_DIR`, `PRDAL_WEB_DIR`, `PRDAL_BATCH_REPROCESSAR_KEYWORDS_DIR`, `PRDAL_BATCH_MIGRAR_ARQUIVOS_S3_DIR` e `PRDAL_LAMBDA_ENVIAR_LEMBRETE_DIR`.
+
+Para subir tudo, copie `.env.example` para `.env`, troque os valores e rode:
+
+```sh
+docker compose up -d
+```
+
+O serviço `rabbitmq-topologia` roda uma vez, depois que o RabbitMQ fica saudável, e a api e o worker só sobem depois dele. O painel do RabbitMQ fica em `http://127.0.0.1:15672`, com o usuário e a senha de `RABBITMQ_USUARIO` e `RABBITMQ_SENHA`. As portas mudam com `RABBITMQ_PORT` e `RABBITMQ_PAINEL_PORT`, e ambas ficam presas a `127.0.0.1`.
+
+### Mensageria
+
+`FILA_MODO=rabbitmq` é o padrão da api e do worker. Com `FILA_MODO=sqs`, eles usam o ElasticMQ, que continua no Compose. O script `scripts/rabbitmq-topologia.py` usa a API HTTP de gestão, pode rodar quantas vezes for preciso e falha sem apagar nada quando uma declaração existente diverge. Ele cria:
+
+| Exchange | Tipo | Fila ligada | Chave |
+|---|---|---|---|
+| `prdal.jobs` | direct | `prdal.jobs`, quorum, `x-delivery-limit` igual a `WORKER_MAX_TENTATIVAS` | `prdal.jobs` |
+| `prdal.jobs.dlx` | direct | `prdal.jobs.dlq` | `prdal.jobs.dlq` |
+| `prdal.eventos` | topic | `prdal.eventos.conversa` e `prdal.eventos.webhook`, quorum | `curriculo.gerado` |
+| `prdal.eventos.dlx` | direct | `prdal.eventos.conversa.dlq` e `prdal.eventos.webhook.dlq` | o nome da DLQ |
+| `prdal.demo.sinais` | fanout, não durável | nenhuma, a api cria a sua, exclusiva | |
+
+Para rodar de novo contra um RabbitMQ já no ar: `docker compose run --rm rabbitmq-topologia`.
 
 ## AWS com Terraform
 
