@@ -89,6 +89,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Snapshot de restauração indisponível' }
         $argumentos += @('-var', "snapshot_identifier=$($manifesto.snapshot)")
     }
+    if ($Completa -and (Test-Path -LiteralPath $variaveisServicos)) {
+        $argumentos += @('-var-file', $variaveisServicos, '-var', 'iniciar_aplicacao=false')
+    }
     terraform plan @argumentos
     if ($LASTEXITCODE -ne 0) { throw 'Falha no plan' }
     terraform show -no-color $plano
