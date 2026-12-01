@@ -246,11 +246,11 @@ module "ai_service" {
     EMBED_MODEL        = "intfloat/multilingual-e5-small"
     EMBED_DIMENSAO     = "384"
   }
-  segredos_arns = {
+  segredos_arns = merge({
     ANTHROPIC_API_KEY = module.segredos[0].arns.ANTHROPIC_API_KEY
     SERVICE_TOKEN     = module.segredos[0].arns.SERVICE_TOKEN
-  }
-  depends_on = [module.segredos]
+  }, { for nome, arn in local.segredos_rabbitmq : nome => arn if nome == "RABBITMQ_URL" })
+  depends_on = [module.segredos, aws_secretsmanager_secret_version.rabbitmq, aws_ecs_service.rabbitmq]
 }
 
 module "migracao" {

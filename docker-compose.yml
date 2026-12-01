@@ -77,6 +77,7 @@ services:
       PRDAL_AMBIENTE: ${PRDAL_AMBIENTE:-producao}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env com pelo menos 32 bytes aleatorios}
       DEMO_GRAFO: ${DEMO_GRAFO:-0}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USUARIO}:${RABBITMQ_SENHA}@rabbitmq:5672}
     ports:
       - "127.0.0.1:${DOC_SERVICE_PORT:-8080}:8080"
     healthcheck:
@@ -112,6 +113,7 @@ services:
       EMBED_DIMENSAO: ${EMBED_DIMENSAO:-384}
       AI_PROVEDOR: ${AI_PROVEDOR:-}
       DEMO_GRAFO: ${DEMO_GRAFO:-0}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USUARIO}:${RABBITMQ_SENHA}@rabbitmq:5672}
       PRDAL_AMBIENTE: ${PRDAL_AMBIENTE:-producao}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env com pelo menos 32 bytes aleatorios}
     ports:
@@ -171,6 +173,9 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-prdal-local-segredo}
       FILA_MODO: ${FILA_MODO:-rabbitmq}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USUARIO}:${RABBITMQ_SENHA}@rabbitmq:5672}
+      RABBITMQ_GESTAO_URL: ${RABBITMQ_GESTAO_URL:-http://rabbitmq:15672}
+      RABBITMQ_USUARIO: ${RABBITMQ_USUARIO:?defina RABBITMQ_USUARIO no .env}
+      RABBITMQ_SENHA: ${RABBITMQ_SENHA:?defina RABBITMQ_SENHA no .env}
       DEMO_GRAFO: ${DEMO_GRAFO:-0}
       SQS_ENDPOINT: ${SQS_ENDPOINT-http://elasticmq:9324}
       SQS_FILA_JOBS_URL: ${SQS_FILA_JOBS_URL:-http://elasticmq:9324/000000000000/prdal-jobs}
