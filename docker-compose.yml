@@ -26,6 +26,38 @@ services:
     ports:
       - "127.0.0.1:${ELASTICMQ_PORT:-9324}:9324"
 
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USUARIO:?defina RABBITMQ_USUARIO no .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_SENHA:?defina RABBITMQ_SENHA no .env}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_PAINEL_PORT:-15672}:15672"
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 5
+
+  rabbitmq-topologia:
+    image: python:3.12-slim
+    command: ["python", "/scripts/rabbitmq-topologia.py"]
+    environment:
+      RABBITMQ_GESTAO_URL: http://rabbitmq:15672
+      RABBITMQ_USUARIO: ${RABBITMQ_USUARIO:?defina RABBITMQ_USUARIO no .env}
+      RABBITMQ_SENHA: ${RABBITMQ_SENHA:?defina RABBITMQ_SENHA no .env}
+      WORKER_MAX_TENTATIVAS: ${WORKER_MAX_TENTATIVAS:-3}
+    volumes:
+      - ./scripts/rabbitmq-topologia.py:/scripts/rabbitmq-topologia.py:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: "no"
+
   s3:
     image: chrislusf/seaweedfs:4.48
     command: ["mini", "-dir=/data", "-bucket=${S3_BUCKET:-prdal-arquivos}"]
@@ -44,6 +76,7 @@ services:
     environment:
       PRDAL_AMBIENTE: ${PRDAL_AMBIENTE:-producao}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env com pelo menos 32 bytes aleatorios}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
     ports:
       - "127.0.0.1:${DOC_SERVICE_PORT:-8080}:8080"
     healthcheck:
@@ -77,6 +110,8 @@ services:
       DOC_SERVICE_URL: ${DOC_SERVICE_URL:-http://doc-service:8080}
       EMBED_MODEL: ${EMBED_MODEL:-intfloat/multilingual-e5-small}
       EMBED_DIMENSAO: ${EMBED_DIMENSAO:-384}
+      AI_PROVEDOR: ${AI_PROVEDOR:-}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
       PRDAL_AMBIENTE: ${PRDAL_AMBIENTE:-producao}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env com pelo menos 32 bytes aleatorios}
     ports:
@@ -134,6 +169,9 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-prdal-local}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-prdal-local-segredo}
+      FILA_MODO: ${FILA_MODO:-rabbitmq}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USUARIO}:${RABBITMQ_SENHA}@rabbitmq:5672}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
       SQS_ENDPOINT: ${SQS_ENDPOINT-http://elasticmq:9324}
       SQS_FILA_JOBS_URL: ${SQS_FILA_JOBS_URL:-http://elasticmq:9324/000000000000/prdal-jobs}
       S3_BUCKET: ${S3_BUCKET:-prdal-arquivos}
@@ -150,6 +188,8 @@ services:
         condition: service_completed_successfully
       elasticmq:
         condition: service_started
+      rabbitmq-topologia:
+        condition: service_completed_successfully
       s3:
         condition: service_started
     healthcheck:
@@ -171,6 +211,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-prdal-local-segredo}
       S3_BUCKET: ${S3_BUCKET:-prdal-arquivos}
       S3_ENDPOINT: ${S3_ENDPOINT-http://s3:8333}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
     volumes:
       - apistorage:/app/storage:ro
     depends_on:
@@ -194,6 +235,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://openrouter.ai/api}
       LOTES_MODO: ${LOTES_MODO:-sequencial}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -221,6 +263,9 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-prdal-local}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-prdal-local-segredo}
+      FILA_MODO: ${FILA_MODO:-rabbitmq}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USUARIO}:${RABBITMQ_SENHA}@rabbitmq:5672}
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
       SQS_ENDPOINT: ${SQS_ENDPOINT-http://elasticmq:9324}
       SQS_FILA_JOBS_URL: ${SQS_FILA_JOBS_URL:-http://elasticmq:9324/000000000000/prdal-jobs}
       S3_BUCKET: ${S3_BUCKET:-prdal-arquivos}
@@ -240,6 +285,8 @@ services:
         condition: service_completed_successfully
       elasticmq:
         condition: service_started
+      rabbitmq-topologia:
+        condition: service_completed_successfully
       s3:
         condition: service_started
     healthcheck:
@@ -256,6 +303,7 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env com pelo menos 32 bytes aleatorios}
       REMETENTE_MODO: log
+      DEMO_GRAFO: ${DEMO_GRAFO:-0}
     restart: unless-stopped
 
   web:
@@ -265,6 +313,7 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
         VITE_API_VERSAO: ${VITE_API_VERSAO-${API_VERSAO-v1}}
+        VITE_DEMO_GRAFO: ${DEMO_GRAFO:-0}
     environment:
       PRDAL_HSTS: ${PRDAL_HSTS:-}
     ports:
@@ -276,3 +325,4 @@ volumes:
   pgdata:
   apistorage:
   s3data:
+  rabbitmqdata:
