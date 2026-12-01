@@ -13,7 +13,7 @@ variable "imagens_servicos" {
 
 variable "ai_model" {
   type    = string
-  default = "anthropic/claude-sonnet-5"
+  default = "anthropic/claude-sonnet-5.5[1m]"
 }
 
 variable "ai_base_url" {
