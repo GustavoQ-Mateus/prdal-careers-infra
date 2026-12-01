@@ -14,5 +14,6 @@ test('compose usa postgres e contextos proprios sem mongo nem chroma', () => {
   assert.doesNotMatch(compose, /mongo|chroma/i);
   assert.match(compose, /context: \.\/postgres/);
   assert.doesNotMatch(compose, /context: \.\.\s*\n/);
-  assert.match(compose, /context: \.\.\/apps\/api/);
+  assert.match(compose, /context: \$\{PRDAL_API_DIR:-\.\.\/prdal-careers-api\}/);
+  assert.doesNotMatch(compose, /\.\.\/apps\//);
 });

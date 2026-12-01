@@ -2,12 +2,12 @@ name: prdal-careers
 
 x-ai-service-base: &ai-service-base
   build:
-    context: ..
-    dockerfile: apps/ai-service/Dockerfile
+    context: ${PRDAL_AI_SERVICE_DIR:-../prdal-careers-ai-service}
+    dockerfile: Dockerfile
   env_file:
     - path: ./.env
       required: false
-    - path: ../apps/ai-service/.env
+    - path: ${PRDAL_AI_SERVICE_DIR:-../prdal-careers-ai-service}/.env
       required: false
     - path: ../.env
       required: false
