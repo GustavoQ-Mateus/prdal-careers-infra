@@ -2,6 +2,11 @@ variable "nome" {
   type = string
 }
 
+variable "nome_segredo_chave" {
+  type    = string
+  default = "ANTHROPIC_API_KEY"
+}
+
 resource "random_password" "jwt" {
   length  = 48
   special = false
@@ -33,7 +38,7 @@ resource "aws_secretsmanager_secret_version" "servico" {
 }
 
 resource "aws_secretsmanager_secret" "anthropic" {
-  name                    = "${var.nome}/ANTHROPIC_API_KEY"
+  name                    = "${var.nome}/${var.nome_segredo_chave}"
   recovery_window_in_days = 0
 }
 

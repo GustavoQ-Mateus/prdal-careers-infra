@@ -14,6 +14,10 @@ variable "origin_header_value" {
   default   = null
   sensitive = true
 }
+variable "security_groups_adicionais" {
+  type    = list(string)
+  default = []
+}
 variable "origin_header_habilitado" {
   type    = bool
   default = false
@@ -52,7 +56,7 @@ resource "aws_lb" "principal" {
   name               = var.nome
   load_balancer_type = "application"
   internal           = false
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = concat([aws_security_group.alb.id], var.security_groups_adicionais)
   subnets            = var.subnets_publicas
   idle_timeout       = 120
 }
@@ -119,5 +123,6 @@ resource "aws_lb_listener_rule" "cloudfront" {
 }
 
 output "dns" { value = aws_lb.principal.dns_name }
+output "arn" { value = aws_lb.principal.arn }
 output "target_group_arn" { value = aws_lb_target_group.api.arn }
 output "security_group_id" { value = aws_security_group.alb.id }

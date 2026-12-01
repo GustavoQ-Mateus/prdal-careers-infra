@@ -1,5 +1,11 @@
+variable "iniciar_aplicacao" {
+  type    = bool
+  default = true
+}
+
 locals {
   habilitar_servicos = var.habilitar_base && length(var.imagens_servicos) > 0
+  tarefas_aplicacao  = var.iniciar_aplicacao ? 1 : 0
   imagem_api         = local.habilitar_servicos ? var.imagens_servicos["api"] : null
 }
 
@@ -36,14 +42,15 @@ resource "aws_vpc_security_group_ingress_rule" "servicos_internos" {
 }
 
 module "alb" {
-  count                     = local.habilitar_servicos ? 1 : 0
-  source                    = "../../modules/alb"
-  nome                      = "prdal-demo"
-  vpc_id                    = module.network[0].vpc_id
-  subnets_publicas          = module.network[0].subnets_publicas
-  cloudfront_prefix_list_id = "pl-3b927c52"
-  origin_header_value       = random_password.origem_cloudfront[0].result
-  origin_header_habilitado  = true
+  count                      = local.habilitar_servicos ? 1 : 0
+  source                     = "../../modules/alb"
+  nome                       = "prdal-demo"
+  vpc_id                     = module.network[0].vpc_id
+  subnets_publicas           = module.network[0].subnets_publicas
+  cloudfront_prefix_list_id  = "pl-3b927c52"
+  origin_header_value        = random_password.origem_cloudfront[0].result
+  origin_header_habilitado   = true
+  security_groups_adicionais = [aws_security_group.painel_rabbitmq[0].id]
 }
 
 module "cdn" {
@@ -141,15 +148,21 @@ locals {
     AWS_REGION             = "us-east-1"
     DOCUMENTOS_MODO        = "lambda"
     LAMBDA_DOC_RENDER      = module.doc_render[0].nome
+    FILA_MODO              = var.fila_modo
+    DEMO_GRAFO             = local.demo_grafo
+    RABBITMQ_GESTAO_URL    = local.habilitar_rabbitmq ? local.rabbitmq_gestao_url : ""
   } : {}
   ambiente_worker = local.habilitar_servicos ? merge(local.ambiente_worker_executores, {
-    AI_SERVICE_URL      = "http://ai-service:8000"
-    AWS_REGION          = "us-east-1"
-    SQS_FILA_JOBS_URL   = module.jobs[0].url
-    S3_BUCKET           = module.artefatos[0].bucket
-    DOCUMENTOS_MODO     = "lambda"
-    LAMBDA_DOC_RENDER   = module.doc_render[0].nome
-    WORKER_CONCORRENCIA = "2"
+    AI_SERVICE_URL        = "http://ai-service:8000"
+    AWS_REGION            = "us-east-1"
+    SQS_FILA_JOBS_URL     = module.jobs[0].url
+    S3_BUCKET             = module.artefatos[0].bucket
+    DOCUMENTOS_MODO       = "lambda"
+    LAMBDA_DOC_RENDER     = module.doc_render[0].nome
+    WORKER_CONCORRENCIA   = "2"
+    WORKER_MAX_TENTATIVAS = local.rabbitmq_max_tentativas
+    FILA_MODO             = var.fila_modo
+    DEMO_GRAFO            = local.demo_grafo
   }) : {}
 }
 
@@ -169,13 +182,14 @@ module "api" {
   service_connect_namespace_arn = aws_service_discovery_http_namespace.servicos[0].arn
   service_connect_nome          = "api"
   ambiente                      = local.ambiente_api
-  segredos_arns = {
+  min_tarefas                   = local.tarefas_aplicacao
+  segredos_arns = merge({
     DATABASE_URL  = aws_secretsmanager_secret.database_url[0].arn
     JWT_SECRET    = module.segredos[0].arns.JWT_SECRET
     SERVICE_TOKEN = module.segredos[0].arns.SERVICE_TOKEN
-  }
+  }, local.segredos_rabbitmq)
   politica_tarefa = local.politica_api
-  depends_on      = [module.segredos, aws_secretsmanager_secret_version.database_url]
+  depends_on      = [module.segredos, aws_secretsmanager_secret_version.database_url, aws_secretsmanager_secret_version.rabbitmq, aws_ecs_service.rabbitmq, module.ai_service]
 }
 
 module "worker" {
@@ -194,12 +208,13 @@ module "worker" {
   service_connect_namespace_arn = aws_service_discovery_http_namespace.servicos[0].arn
   service_connect_nome          = "worker"
   ambiente                      = local.ambiente_worker
-  segredos_arns = {
+  min_tarefas                   = local.tarefas_aplicacao
+  segredos_arns = merge({
     DATABASE_URL  = aws_secretsmanager_secret.database_url[0].arn
     SERVICE_TOKEN = module.segredos[0].arns.SERVICE_TOKEN
-  }
+  }, { for nome, arn in local.segredos_rabbitmq : nome => arn if nome == "RABBITMQ_URL" })
   politica_tarefa = local.politica_worker
-  depends_on      = [module.segredos, aws_secretsmanager_secret_version.database_url]
+  depends_on      = [module.segredos, aws_secretsmanager_secret_version.database_url, aws_secretsmanager_secret_version.rabbitmq, aws_ecs_service.rabbitmq, module.ai_service]
 }
 
 module "ai_service" {
@@ -218,7 +233,9 @@ module "ai_service" {
   service_connect_nome          = "ai-service"
   ambiente = {
     AI_MODEL           = var.ai_model
-    ANTHROPIC_BASE_URL = "https://openrouter.ai/api"
+    ANTHROPIC_BASE_URL = var.ai_base_url
+    AI_PROVEDOR        = var.ai_provedor
+    DEMO_GRAFO         = local.demo_grafo
     AI_MAX_TOKENS      = "16000"
     AI_MAX_RETRIES     = "2"
     AI_JUIZ_RELACAO    = "1"
@@ -263,4 +280,24 @@ output "bucket_web" {
 
 output "ecs_migracao_task_definition" {
   value = local.habilitar_servicos ? module.migracao[0].task_definition_arn : null
+}
+
+output "url_api" {
+  value = local.habilitar_servicos ? "https://${module.cdn[0].dominio}/api" : null
+}
+
+output "distribuicao_web_id" {
+  value = local.habilitar_servicos ? module.cdn[0].distribuicao_id : null
+}
+
+output "ecs_cluster_arn" {
+  value = local.habilitar_servicos ? module.cluster[0].arn : null
+}
+
+output "ecs_subnets" {
+  value = local.habilitar_servicos ? module.network[0].subnets_publicas : null
+}
+
+output "ecs_security_group_id" {
+  value = local.habilitar_servicos ? aws_security_group.servicos[0].id : null
 }
