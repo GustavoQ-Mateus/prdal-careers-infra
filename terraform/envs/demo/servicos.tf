@@ -62,6 +62,7 @@ module "cdn" {
   alb_origin_protocol_policy   = "http-only"
   alb_origin_header_value      = random_password.origem_cloudfront[0].result
   alb_origin_header_habilitado = true
+  caminho_painel_rabbitmq      = local.habilitar_rabbitmq ? local.rabbitmq_prefixo_painel : null
 }
 
 resource "aws_vpc_security_group_ingress_rule" "servicos_alb" {

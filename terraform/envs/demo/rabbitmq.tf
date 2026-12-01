@@ -22,7 +22,8 @@ locals {
   rabbitmq_porta_gestao   = 15672
   rabbitmq_max_tentativas = "3"
   rabbitmq_conteiner      = "rabbitmq"
-  rabbitmq_gestao_url     = "http://rabbitmq-gestao:${local.rabbitmq_porta_gestao}"
+  rabbitmq_prefixo_painel = "/rabbitmq"
+  rabbitmq_gestao_url     = "http://rabbitmq-gestao:${local.rabbitmq_porta_gestao}${local.rabbitmq_prefixo_painel}"
   segredos_rabbitmq = local.habilitar_rabbitmq ? {
     RABBITMQ_URL     = aws_secretsmanager_secret.rabbitmq["RABBITMQ_URL"].arn
     RABBITMQ_USUARIO = aws_secretsmanager_secret.rabbitmq["RABBITMQ_USUARIO"].arn
@@ -117,6 +118,9 @@ resource "aws_ecs_task_definition" "rabbitmq" {
         { name = "rabbitmq", containerPort = local.rabbitmq_porta_amqp, protocol = "tcp" },
         { name = "rabbitmq-gestao", containerPort = local.rabbitmq_porta_gestao, protocol = "tcp", appProtocol = "http" }
       ]
+      environment = [
+        { name = "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS", value = "-rabbitmq_management path_prefix \"${local.rabbitmq_prefixo_painel}\"" }
+      ]
       secrets = [
         { name = "RABBITMQ_DEFAULT_USER", valueFrom = local.segredos_rabbitmq.RABBITMQ_USUARIO },
         { name = "RABBITMQ_DEFAULT_PASS", valueFrom = local.segredos_rabbitmq.RABBITMQ_SENHA }
@@ -144,7 +148,7 @@ resource "aws_ecs_task_definition" "rabbitmq" {
       command   = ["python", "-c", file("${path.module}/../../../scripts/rabbitmq-topologia.py")]
       dependsOn = [{ containerName = local.rabbitmq_conteiner, condition = "HEALTHY" }]
       environment = [
-        { name = "RABBITMQ_GESTAO_URL", value = "http://localhost:${local.rabbitmq_porta_gestao}" },
+        { name = "RABBITMQ_GESTAO_URL", value = "http://localhost:${local.rabbitmq_porta_gestao}${local.rabbitmq_prefixo_painel}" },
         { name = "WORKER_MAX_TENTATIVAS", value = local.rabbitmq_max_tentativas }
       ]
       secrets = [
@@ -172,7 +176,7 @@ resource "aws_lb_target_group" "rabbitmq_painel" {
   target_type = "ip"
   vpc_id      = module.network[0].vpc_id
   health_check {
-    path    = "/"
+    path    = "${local.rabbitmq_prefixo_painel}/"
     matcher = "200"
   }
 }
@@ -201,6 +205,30 @@ resource "aws_lb_listener" "rabbitmq_painel" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.rabbitmq_painel[0].arn
+  }
+}
+
+resource "aws_lb_listener_rule" "rabbitmq_painel_cloudfront" {
+  count        = local.habilitar_rabbitmq ? 1 : 0
+  listener_arn = module.alb[0].listener_http_arn
+  priority     = 1
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.rabbitmq_painel[0].arn
+  }
+
+  condition {
+    path_pattern {
+      values = [local.rabbitmq_prefixo_painel, "${local.rabbitmq_prefixo_painel}/*"]
+    }
+  }
+
+  condition {
+    http_header {
+      http_header_name = "X-Prdal-Origin-Token"
+      values           = [random_password.origem_cloudfront[0].result]
+    }
   }
 }
 
@@ -258,5 +286,9 @@ resource "aws_ecs_service" "rabbitmq" {
 }
 
 output "rabbitmq_painel_url" {
-  value = local.habilitar_rabbitmq ? "http://${module.alb[0].dns}:${local.rabbitmq_porta_gestao}" : null
+  value = local.habilitar_rabbitmq ? "https://${module.cdn[0].dominio}${local.rabbitmq_prefixo_painel}/" : null
+}
+
+output "rabbitmq_painel_segredos" {
+  value = local.habilitar_rabbitmq ? [aws_secretsmanager_secret.rabbitmq["RABBITMQ_USUARIO"].name, aws_secretsmanager_secret.rabbitmq["RABBITMQ_SENHA"].name] : null
 }

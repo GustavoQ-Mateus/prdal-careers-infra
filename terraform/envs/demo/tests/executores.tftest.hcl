@@ -154,7 +154,7 @@ run "rabbitmq_na_demo" {
     }
   }
   assert {
-    condition     = length(aws_ecs_service.rabbitmq) == 1 && length(aws_lb_listener.rabbitmq_painel) == 1 && length(aws_vpc_security_group_ingress_rule.painel_rabbitmq) == 0 && length(aws_secretsmanager_secret.rabbitmq) == 3
+    condition     = length(aws_ecs_service.rabbitmq) == 1 && length(aws_lb_listener.rabbitmq_painel) == 1 && length(aws_lb_listener_rule.rabbitmq_painel_cloudfront) == 1 && length(aws_vpc_security_group_ingress_rule.painel_rabbitmq) == 0 && length(aws_secretsmanager_secret.rabbitmq) == 3
     error_message = "O demo deve subir o RabbitMQ com segredos gerados e painel fechado por padrao."
   }
 }
