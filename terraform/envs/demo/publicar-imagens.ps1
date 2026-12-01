@@ -62,5 +62,5 @@ foreach ($nome in $imagens.Keys) {
     $digests[$nome] = "$registro/prdal-demo/$nome@$digest"
 }
 
-$digests | ConvertTo-Json | Set-Content -LiteralPath $Saida -Encoding UTF8
+[System.IO.File]::WriteAllText($Saida, ($digests | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 $digests
