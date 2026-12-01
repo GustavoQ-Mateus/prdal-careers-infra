@@ -6,6 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from typing import Any
 
 ARGUMENTOS_PADRAO_DO_SERVIDOR = {"x-queue-type": "classic"}
 
@@ -61,7 +62,7 @@ class ClienteGestao:
     def ligar(self, exchange: str, fila: str, chave: str) -> None:
         self._chamar("POST", f"/api/bindings/{self._vhost}/e/{exchange}/q/{fila}", {"routing_key": chave})
 
-    def _chamar(self, metodo: str, caminho: str, corpo: dict[str, object] | None = None):  # type: ignore[no-untyped-def]
+    def _chamar(self, metodo: str, caminho: str, corpo: dict[str, object] | None = None) -> Any:
         dados = json.dumps(corpo).encode() if corpo is not None else None
         pedido = urllib.request.Request(self._url_base + caminho, data=dados, method=metodo, headers=self._cabecalhos)
         with urllib.request.urlopen(pedido, timeout=10) as resposta:

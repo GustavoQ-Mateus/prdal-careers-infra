@@ -37,7 +37,7 @@ services:
     volumes:
       - rabbitmqdata:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD-SHELL", "gosu rabbitmq rabbitmq-diagnostics -q ping && gosu rabbitmq rabbitmq-diagnostics -q check_port_listener 15672"]
       interval: 10s
       timeout: 10s
       start_period: 30s
