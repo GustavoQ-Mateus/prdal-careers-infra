@@ -18,6 +18,10 @@ variable "alb_origin_header_value" {
   default   = null
   sensitive = true
 }
+variable "caminho_painel_rabbitmq" {
+  type    = string
+  default = null
+}
 variable "alb_origin_header_habilitado" {
   type    = bool
   default = false
@@ -90,7 +94,7 @@ resource "aws_cloudfront_function" "web_rotas" {
   name    = "${var.nome}-web-rotas"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = "function handler(event) { var request = event.request; if (!request.uri.startsWith('/api/') && !request.uri.includes('.')) { request.uri = '/index.html'; } return request; }"
+  code    = "function handler(event) { var request = event.request; if (!request.uri.startsWith('/api/') && !request.uri.startsWith('/rabbitmq') && !request.uri.includes('.')) { request.uri = '/index.html'; } return request; }"
 }
 
 resource "aws_cloudfront_distribution" "principal" {
@@ -150,6 +154,20 @@ resource "aws_cloudfront_distribution" "principal" {
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.managed_allviewer_except_hostheader.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.seguranca.id
     compress                   = false
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = var.caminho_painel_rabbitmq == null ? [] : [var.caminho_painel_rabbitmq]
+    content {
+      path_pattern             = "${ordered_cache_behavior.value}/*"
+      target_origin_id         = "api"
+      viewer_protocol_policy   = "https-only"
+      allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+      cached_methods           = ["GET", "HEAD"]
+      cache_policy_id          = data.aws_cloudfront_cache_policy.managed_cachingdisabled.id
+      origin_request_policy_id = data.aws_cloudfront_origin_request_policy.managed_allviewer_except_hostheader.id
+      compress                 = false
+    }
   }
 
   restrictions {

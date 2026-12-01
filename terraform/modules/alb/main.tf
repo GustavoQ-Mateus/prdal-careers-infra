@@ -107,7 +107,7 @@ resource "aws_lb_listener" "http" {
 resource "aws_lb_listener_rule" "cloudfront" {
   count        = var.certificado_arn == null && var.origin_header_habilitado ? 1 : 0
   listener_arn = aws_lb_listener.http[0].arn
-  priority     = 1
+  priority     = 10
 
   action {
     type             = "forward"
@@ -122,6 +122,7 @@ resource "aws_lb_listener_rule" "cloudfront" {
   }
 }
 
+output "listener_http_arn" { value = var.certificado_arn == null ? aws_lb_listener.http[0].arn : null }
 output "dns" { value = aws_lb.principal.dns_name }
 output "arn" { value = aws_lb.principal.arn }
 output "target_group_arn" { value = aws_lb_target_group.api.arn }
