@@ -8,7 +8,8 @@
     [switch]$SemConfirmacao,
     [hashtable]$Referencias = @{},
     [string[]]$CidrPainelRabbitmq = @(),
-    [ValidateSet('rabbitmq', 'sqs')][string]$FilaModo = 'rabbitmq'
+    [ValidateSet('rabbitmq', 'sqs')][string]$FilaModo = 'rabbitmq',
+    [switch]$ReaproveitarImagens
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,9 +104,11 @@ try {
     }
     if (-not $Completa) { return }
     $arquivoImagens = Join-Path $diretorio 'imagens.json'
-    & (Join-Path $diretorio 'publicar-imagens.ps1') -Conta $Conta -Referencias $Referencias -Saida $arquivoImagens | Out-Host
+    if (-not $ReaproveitarImagens) {
+        & (Join-Path $diretorio 'publicar-imagens.ps1') -Conta $Conta -Referencias $Referencias -Saida $arquivoImagens | Out-Host
+    }
     $imagens = Get-Content -Raw -LiteralPath $arquivoImagens | ConvertFrom-Json
-    @{ imagens_servicos = $imagens; cidr_painel_rabbitmq = @($CidrPainelRabbitmq); fila_modo = $FilaModo } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $variaveisServicos -Encoding UTF8
+    @{ imagens_servicos = $imagens; cidr_painel_rabbitmq = @($CidrPainelRabbitmq); fila_modo = $FilaModo } | ConvertTo-Json -Depth 3 | ForEach-Object { [System.IO.File]::WriteAllText($variaveisServicos, $_, [System.Text.UTF8Encoding]::new($false)) }
     Aplicar-Servicos -Base $argumentos -Iniciar $false
     Executar-Migracao
     $referenciaWeb = if ($Referencias.ContainsKey('web')) { $Referencias['web'] } else { 'origin/main' }
