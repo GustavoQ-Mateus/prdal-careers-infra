@@ -77,7 +77,7 @@ try {
     $manifesto = $null
     $quantidade = aws s3api list-objects-v2 --bucket "prdal-careers-seguranca-$Conta" --prefix demo/restauracao.json --query KeyCount --output text --profile prdal-terraform --region us-east-1
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao consultar a cópia de segurança' }
-    if ([int]$quantidade -gt 0) {
+    if ($quantidade -match '^[0-9]+$' -and [int]$quantidade -gt 0) {
         aws s3 cp "s3://prdal-careers-seguranca-$Conta/demo/restauracao.json" $arquivo --profile prdal-terraform --region us-east-1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Falha ao ler o manifesto de restauração' }
         $manifesto = Get-Content -Raw -LiteralPath $arquivo | ConvertFrom-Json
