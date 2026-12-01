@@ -42,7 +42,7 @@ function Preparar-Worktree {
     $destino
 }
 
-aws ecr get-login-password --profile prdal-terraform --region us-east-1 | docker login --username AWS --password-stdin $registro | Out-Null
+cmd /c "aws ecr get-login-password --profile prdal-terraform --region us-east-1 | docker login --username AWS --password-stdin $registro" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Falha no login do ECR' }
 
 $digests = [ordered]@{}
