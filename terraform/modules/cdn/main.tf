@@ -182,3 +182,4 @@ resource "aws_s3_bucket_policy" "web" {
 
 output "dominio" { value = aws_cloudfront_distribution.principal.domain_name }
 output "bucket" { value = aws_s3_bucket.web.bucket }
+output "distribuicao_id" { value = aws_cloudfront_distribution.principal.id }

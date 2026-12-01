@@ -139,3 +139,22 @@ run "impedir_imagens_incompletas" {
   }
   expect_failures = [var.imagens_servicos]
 }
+
+run "rabbitmq_na_demo" {
+  command = plan
+  variables {
+    email_orcamento = "orcamento@example.invalid"
+    habilitar_base  = true
+    imagens_servicos = {
+      ai-service             = "123456789012.dkr.ecr.us-east-1.amazonaws.com/prdal-demo/ai-service@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      lambda-enviar-lembrete = "123456789012.dkr.ecr.us-east-1.amazonaws.com/prdal-demo/lambda-enviar-lembrete@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      api                    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/prdal-demo/api@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      worker                 = "123456789012.dkr.ecr.us-east-1.amazonaws.com/prdal-demo/worker@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      doc-service            = "123456789012.dkr.ecr.us-east-1.amazonaws.com/prdal-demo/doc-service@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+  }
+  assert {
+    condition     = length(aws_ecs_service.rabbitmq) == 1 && length(aws_lb_listener.rabbitmq_painel) == 1 && length(aws_vpc_security_group_ingress_rule.painel_rabbitmq) == 0 && length(aws_secretsmanager_secret.rabbitmq) == 3
+    error_message = "O demo deve subir o RabbitMQ com segredos gerados e painel fechado por padrao."
+  }
+}

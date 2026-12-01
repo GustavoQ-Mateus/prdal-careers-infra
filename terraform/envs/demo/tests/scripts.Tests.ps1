@@ -109,4 +109,10 @@ $global:testetemManifesto = $true
 & $subir -Ambiente demo -EmailOrcamento 'orcamento@example.invalid' -Executar | Out-Null
 Exigir ($global:testeultimoPlano -contains 'snapshot_identifier=prdal-demo-teste') 'Snapshot não foi selecionado para restauração'
 Exigir ($global:testeeventos.IndexOf('s3 sync') -gt $global:testeeventos.IndexOf('terraform apply')) 'Artefatos não foram restaurados após apply'
-Write-Output '6 cenários passaram; nenhuma chamada real à AWS ou ao Terraform'
+Reiniciar
+$global:testeconfirmacao = 'NAO'
+& $subir -Ambiente demo -EmailOrcamento 'orcamento@example.invalid' -Executar -SemConfirmacao | Out-Null
+Exigir ($global:testeaplicado) 'SemConfirmacao não aplicou sem interação'
+$global:testeconfirmacao = 'APLICAR'
+
+Write-Output '7 cenários passaram; nenhuma chamada real à AWS ou ao Terraform'

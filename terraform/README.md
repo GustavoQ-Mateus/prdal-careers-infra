@@ -76,6 +76,28 @@ Sem `-Executar`, os scripts apenas mostram o plano e o custo. Com a opção, ain
 
 Ficam somente os buckets de state e segurança, seus objetos e versões, os snapshots manuais, o orçamento e o usuário IAM de administração. Snapshots e cópias antigos são mantidos até o autor definir a retenção. O RDS elimina backups automáticos ao ser removido. Nenhuma tarefa, ALB, NAT, IP público ou banco provisionado permanece após a remoção da base.
 
+## Subida completa da demonstração
+
+Pré-requisitos: perfil `prdal-terraform` conferido, Docker com buildx, Node 22, bucket de state e orçamento já aplicados. As imagens saem de worktrees em `origin/main` dos repositórios irmãos, criadas em `..\worktrees\<repositorio>-publicacao`, nunca dos checkouts principais.
+
+```powershell
+$env:PRDAL_CONTA_AWS = '<conta pessoal>'
+cd prdal-careers-infra	erraform
+.\envs\demo\subir.ps1 -Ambiente demo -EmailOrcamento '<email>' -Executar -Completa -SemConfirmacao -CidrPainelRabbitmq '<seu IP>/32'
+aws secretsmanager put-secret-value --secret-id prdal-demo/ANTHROPIC_API_KEY --secret-string '<chave>' --profile prdal-terraform --region us-east-1
+aws ecs update-service --cluster prdal-demo --service prdal-demo-ai-service --force-new-deployment --profile prdal-terraform --region us-east-1
+```
+
+A sequência do script: plano e apply da base; `publicar-imagens.ps1` constrói em `linux/amd64` e envia ao ECR as sete imagens (api, worker, ai-service, doc-service pelo `Dockerfile.lambda`, lembrete no alvo `lambda` e os dois batches) e grava os digests em `envs/demo/imagens.json`; apply dos serviços com `iniciar_aplicacao=false`, que sobe RabbitMQ, ai-service, Lambdas, ALB e CDN; migração do banco como tarefa única com `prisma migrate deploy`; `publicar-web.ps1` faz o build do web com `VITE_API_URL=https://<cloudfront>/api` e `VITE_DEMO_GRAFO=1`, envia ao bucket privado com OAC e invalida a CDN; por fim, apply com api e worker ligados. Sem `-SemConfirmacao`, cada apply pede `APLICAR`.
+
+Para usar outro ramo num serviço, passe `-Referencias @{ api = 'origin/feature/adaptador-rabbitmq'; worker = 'origin/feature/adaptador-rabbitmq' }`. `-FilaModo sqs` volta ao SQS, que continua criado.
+
+Web e api ficam na mesma distribuição CloudFront: o web no bucket e `/api/*` no ALB, com o cabeçalho de origem. O cookie de sessão fica no mesmo domínio, com HTTPS do domínio padrão do CloudFront. `CORS_ORIGINS` e `PRDAL_HTTPS` já vêm do Terraform.
+
+O RabbitMQ roda em Fargate com `rabbitmq:4.1-management`, descoberto por Service Connect como `rabbitmq:5672` e `rabbitmq-gestao:15672`. Usuário, senha e `RABBITMQ_URL` são gerados pelo Terraform no Secrets Manager. A topologia roda uma vez, como contêiner não essencial da mesma tarefa, depois do RabbitMQ saudável, porque tarefas avulsas não usam Service Connect. O painel fica em `http://<alb>:15672`, saída `rabbitmq_painel_url`, liberado só para `cidr_painel_rabbitmq`, vazio por padrão, e protegido pelo login do RabbitMQ. O painel trafega em HTTP; use só durante a demonstração.
+
+`DEMO_GRAFO=1` vai para todos os serviços e Lambdas (`demo_grafo`). `AI_PROVEDOR` é vazio por padrão (`ai_provedor`). A URL base do modelo é `ai_base_url`, padrão OpenRouter, e o nome do segredo é `nome_segredo_chave_modelo`, padrão `ANTHROPIC_API_KEY`. O modelo continua Claude Sonnet.
+
 ## Estimativa de custo
 
 Valores de referência em `us-east-1`, 730 horas por mês, antes de créditos, impostos e tráfego variável. Reconfirme os preços ao apresentar cada plano.

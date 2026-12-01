@@ -3,10 +3,11 @@ variable "imagens_servicos" {
   default = {}
   validation {
     condition = length(var.imagens_servicos) == 0 || (
-      toset(keys(var.imagens_servicos)) == toset(["api", "worker", "ai-service", "doc-service", "lambda-enviar-lembrete"]) &&
+      length(setsubtract(["api", "worker", "ai-service", "doc-service", "lambda-enviar-lembrete"], keys(var.imagens_servicos))) == 0 &&
+      length(setsubtract(keys(var.imagens_servicos), local.imagens)) == 0 &&
       alltrue([for nome, imagem in var.imagens_servicos : can(regex("^${var.conta_aws}\\.dkr\\.ecr\\.us-east-1\\.amazonaws\\.com/prdal-demo/${nome}@sha256:[a-f0-9]{64}$", imagem))])
     )
-    error_message = "Informe as cinco imagens do ECR pessoal por digest, ou um mapa vazio para preparar a base."
+    error_message = "Informe as cinco imagens dos serviços do ECR pessoal por digest, com os batches opcionais, ou um mapa vazio para preparar a base."
   }
 }
 
@@ -15,8 +16,29 @@ variable "ai_model" {
   default = "anthropic/claude-sonnet-5"
 }
 
+variable "ai_base_url" {
+  type    = string
+  default = "https://openrouter.ai/api"
+}
+
+variable "ai_provedor" {
+  type    = string
+  default = ""
+}
+
+variable "nome_segredo_chave_modelo" {
+  type    = string
+  default = "ANTHROPIC_API_KEY"
+}
+
+variable "demo_grafo" {
+  type    = bool
+  default = true
+}
+
 locals {
   habilitar_executores = var.habilitar_base && length(var.imagens_servicos) > 0
+  demo_grafo           = var.demo_grafo ? "1" : "0"
   passos = {
     geracao-rascunho  = "LAMBDA_GERACAO_RASCUNHO"
     geracao-verificar = "LAMBDA_GERACAO_VERIFICAR"
@@ -52,7 +74,9 @@ module "passos" {
   comando  = ["app.lambda_handler.handler"]
   ambiente = {
     AI_MODEL           = var.ai_model
-    ANTHROPIC_BASE_URL = "https://openrouter.ai/api"
+    ANTHROPIC_BASE_URL = var.ai_base_url
+    AI_PROVEDOR        = var.ai_provedor
+    DEMO_GRAFO         = local.demo_grafo
     AI_MAX_TOKENS      = contains(["geracao-rascunho", "geracao-reparar"], each.key) ? "48000" : "16000"
     AI_MAX_RETRIES     = contains(["geracao-rascunho", "geracao-reparar", "geracao-verificar"], each.key) ? "0" : "2"
     AI_TIMEOUT_PISO_S  = "5"
@@ -79,6 +103,7 @@ module "doc_render" {
   comando = ["doc-service::DocService.Lambda::FunctionHandlerAsync"]
   ambiente = {
     PRDAL_AMBIENTE = "producao"
+    DEMO_GRAFO     = local.demo_grafo
     SERVICE_TOKEN  = data.aws_secretsmanager_secret_version.doc_service_token[0].secret_string
   }
   topico_alertas_arn = aws_sns_topic.alertas[0].arn
@@ -92,7 +117,7 @@ module "lembrete" {
   comando            = ["dist/lembrete.handler"]
   timeout            = 30
   memoria            = 256
-  ambiente           = { REMETENTE_MODO = "log" }
+  ambiente           = { REMETENTE_MODO = "log", DEMO_GRAFO = local.demo_grafo }
   topico_alertas_arn = aws_sns_topic.alertas[0].arn
 }
 

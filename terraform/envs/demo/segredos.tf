@@ -1,7 +1,8 @@
 module "segredos" {
-  count  = var.habilitar_base ? 1 : 0
-  source = "../../modules/segredos"
-  nome   = "prdal-demo"
+  count              = var.habilitar_base ? 1 : 0
+  source             = "../../modules/segredos"
+  nome               = "prdal-demo"
+  nome_segredo_chave = var.nome_segredo_chave_modelo
 }
 
 output "segredos_arns" {

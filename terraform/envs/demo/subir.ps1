@@ -3,7 +3,12 @@
     [Parameter(Mandatory = $true)][string]$EmailOrcamento,
     [decimal]$LimiteMensal = 100,
     [string]$Conta = $env:PRDAL_CONTA_AWS,
-    [switch]$Executar
+    [switch]$Executar,
+    [switch]$Completa,
+    [switch]$SemConfirmacao,
+    [hashtable]$Referencias = @{},
+    [string[]]$CidrPainelRabbitmq = @(),
+    [ValidateSet('rabbitmq', 'sqs')][string]$FilaModo = 'rabbitmq'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +22,43 @@ if ($LASTEXITCODE -ne 0 -or $identidade.Account -ne $Conta -or $identidade.Arn -
 $diretorio = Split-Path -Parent $MyInvocation.MyCommand.Path
 $plano = Join-Path $diretorio 'subir.tfplan'
 $arquivo = [System.IO.Path]::GetTempFileName()
+$variaveisServicos = Join-Path $diretorio 'servicos.tfvars.json'
+
+function Confirmar-Apply {
+    if ($SemConfirmacao) { return }
+    if ((Read-Host 'Digite APLICAR para autorizar este único apply') -cne 'APLICAR') { throw 'Apply cancelado' }
+}
+
+function Aplicar-Servicos {
+    param([string[]]$Base, [bool]$Iniciar)
+    terraform plan @Base '-var-file' $variaveisServicos '-var' "iniciar_aplicacao=$($Iniciar.ToString().ToLower())"
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no plan dos serviços' }
+    terraform show -no-color $plano
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao mostrar o plano dos serviços' }
+    Confirmar-Apply
+    terraform apply -input=false $plano
+    if ($LASTEXITCODE -ne 0) { throw 'Falha no apply dos serviços' }
+}
+
+function Ler-Saida {
+    param([string]$Nome)
+    $valor = terraform output -json $Nome | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $null -eq $valor) { throw "Saída $Nome indisponível" }
+    $valor
+}
+
+function Executar-Migracao {
+    $subnets = (Ler-Saida 'ecs_subnets') -join ','
+    $grupo = Ler-Saida 'ecs_security_group_id'
+    $rede = "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$grupo],assignPublicIp=ENABLED}"
+    $cluster = Ler-Saida 'ecs_cluster_arn'
+    $tarefa = aws ecs run-task --cluster $cluster --task-definition (Ler-Saida 'ecs_migracao_task_definition') --launch-type FARGATE --network-configuration $rede --query 'tasks[0].taskArn' --output text --profile prdal-terraform --region us-east-1
+    if ($LASTEXITCODE -ne 0 -or -not $tarefa) { throw 'Falha ao iniciar a migração' }
+    aws ecs wait tasks-stopped --cluster $cluster --tasks $tarefa --profile prdal-terraform --region us-east-1
+    if ($LASTEXITCODE -ne 0) { throw 'Migração não terminou' }
+    $codigo = aws ecs describe-tasks --cluster $cluster --tasks $tarefa --query 'tasks[0].containers[0].exitCode' --output text --profile prdal-terraform --region us-east-1
+    if ($LASTEXITCODE -ne 0 -or $codigo -ne '0') { throw "Migração falhou com código $codigo" }
+}
 
 Push-Location $diretorio
 try {
@@ -50,15 +92,26 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha no plan' }
     terraform show -no-color $plano
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao mostrar o plano' }
-    Write-Output 'Estimativa da base: US$ 17 a 22/mês, mais armazenamento e tráfego por uso. ECS e ALB ainda não são aplicados. Confira a estimativa atual do README antes de autorizar.'
+    Write-Output 'Estimativa da base: US$ 17 a 22/mês, mais armazenamento e tráfego por uso. Com -Completa, ECS, ALB, CDN e RabbitMQ entram nos planos seguintes, perto de US$ 105 a 115/mês. Confira a estimativa atual do README antes de autorizar.'
     if (-not $Executar) { return }
-    if ((Read-Host 'Digite APLICAR para autorizar este único apply') -cne 'APLICAR') { throw 'Apply cancelado' }
+    Confirmar-Apply
     terraform apply -input=false $plano
     if ($LASTEXITCODE -ne 0) { throw 'Falha no apply' }
     if ($manifesto -and -not $artefatosExistentes) {
         aws s3 sync "s3://prdal-careers-seguranca-$Conta/$($manifesto.prefixo)" "s3://prdal-careers-demo-artefatos-$Conta/" --profile prdal-terraform --region us-east-1
         if ($LASTEXITCODE -ne 0) { throw 'Falha ao restaurar os artefatos' }
     }
+    if (-not $Completa) { return }
+    $arquivoImagens = Join-Path $diretorio 'imagens.json'
+    & (Join-Path $diretorio 'publicar-imagens.ps1') -Conta $Conta -Referencias $Referencias -Saida $arquivoImagens | Out-Host
+    $imagens = Get-Content -Raw -LiteralPath $arquivoImagens | ConvertFrom-Json
+    @{ imagens_servicos = $imagens; cidr_painel_rabbitmq = @($CidrPainelRabbitmq); fila_modo = $FilaModo } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $variaveisServicos -Encoding UTF8
+    Aplicar-Servicos -Base $argumentos -Iniciar $false
+    Executar-Migracao
+    $referenciaWeb = if ($Referencias.ContainsKey('web')) { $Referencias['web'] } else { 'origin/main' }
+    & (Join-Path $diretorio 'publicar-web.ps1') -UrlApi (Ler-Saida 'url_api') -BucketWeb (Ler-Saida 'bucket_web') -DistribuicaoId (Ler-Saida 'distribuicao_web_id') -Referencia $referenciaWeb
+    Aplicar-Servicos -Base $argumentos -Iniciar $true
+    Write-Output "Demo: $(Ler-Saida 'url_demo')"
 } finally {
     Pop-Location
     Remove-Item -LiteralPath $arquivo -Force
