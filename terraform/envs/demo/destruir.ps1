@@ -3,7 +3,8 @@
     [Parameter(Mandatory = $true)][string]$EmailOrcamento,
     [decimal]$LimiteMensal = 100,
     [string]$Conta = $env:PRDAL_CONTA_AWS,
-    [switch]$Executar
+    [switch]$Executar,
+    [switch]$SemConfirmacao
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,7 +33,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao mostrar o plano' }
     Write-Output 'Custo residual: S3 a cerca de US$ 0,023/GB-mês e snapshots RDS a cerca de US$ 0,095/GB-mês. Permanecem o orçamento sem custo fixo e os buckets persistentes. Snapshots e cópias antigas acumulam armazenamento.'
     if (-not $Executar) { return }
-    if ((Read-Host 'Digite DESTRUIR para autorizar esta única destruição') -cne 'DESTRUIR') { throw 'Destruição cancelada' }
+    if (-not $SemConfirmacao -and (Read-Host 'Digite DESTRUIR para autorizar esta única destruição') -cne 'DESTRUIR') { throw 'Destruição cancelada' }
     $recursos = @(terraform state list)
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao consultar o state' }
     $bancoExistente = $recursos -contains 'module.rds[0].aws_db_instance.postgres'
